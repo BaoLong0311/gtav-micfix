@@ -1,0 +1,24 @@
+name: Build GTAVMicFix
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile arm64 dylib
+        run: |
+          xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=14.0 \
+            -dynamiclib -fobjc-arc -O2 -Wno-deprecated-declarations \
+            -framework Foundation -framework AVFoundation \
+            -install_name @rpath/GTAVMicFix.dylib \
+            GTAVMicFix.m -o GTAVMicFix.dylib
+          codesign -f -s - GTAVMicFix.dylib
+          file GTAVMicFix.dylib
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GTAVMicFix-dylib
+          path: GTAVMicFix.dylib
