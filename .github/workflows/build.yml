@@ -5,16 +5,12 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Compile arm64 dylib
         run: |
-          xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=14.0 \
-            -dynamiclib -fobjc-arc -O2 -Wno-deprecated-declarations \
-            -framework Foundation -framework AVFoundation \
-            -install_name @rpath/GTAVMicFix.dylib \
-            GTAVMicFix.m -o GTAVMicFix.dylib
+          xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=14.0 -dynamiclib -fobjc-arc -O2 -Wno-deprecated-declarations -framework Foundation -framework AVFoundation -install_name @rpath/GTAVMicFix.dylib GTAVMicFix.m -o GTAVMicFix.dylib
           codesign -f -s - GTAVMicFix.dylib
           file GTAVMicFix.dylib
       - name: Upload artifact
