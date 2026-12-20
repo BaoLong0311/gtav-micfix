@@ -58,9 +58,6 @@ static UIViewController *topViewController(void) {
     }
 }
 
-- (void)onBack { if (self.browser.canGoBack) [self.browser goBack]; }
-- (void)onFwd { if (self.browser.canGoForward) [self.browser goForward]; }
-- (void)onReload { [self.browser reload]; }
 - (void)onClose { [self closeInternal:YES]; }
 
 - (void)onSafariSheet {
@@ -77,9 +74,9 @@ static UIViewController *topViewController(void) {
     b.frame = f;
     [b setTitle:title forState:UIControlStateNormal];
     [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-    b.titleLabel.font = [UIFont boldSystemFontOfSize:11];
+    b.titleLabel.font = [UIFont boldSystemFontOfSize:10];
     b.backgroundColor = bg;
-    b.layer.cornerRadius = 6;
+    b.layer.cornerRadius = 5;
     [b addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
     return b;
 }
@@ -92,43 +89,57 @@ static UIViewController *topViewController(void) {
     NSString *app = d[@"app"] ?: @"safari";
     BOOL isBrowser = [app isEqualToString:@"safari"] || [app isEqualToString:@"chrome"];
 
-    CGFloat x = [d[@"x"] doubleValue];
-    CGFloat y = [d[@"y"] doubleValue];
-    CGFloat w = MAX([d[@"w"] doubleValue], 160.0);
-    CGFloat h = MAX([d[@"h"] doubleValue], 260.0);
+    CGFloat rawX = [d[@"x"] doubleValue];
+    CGFloat rawY = [d[@"y"] doubleValue];
+    CGFloat w = MAX([d[@"w"] doubleValue], 140.0);
+    CGFloat h = MAX([d[@"h"] doubleValue], 220.0);
+    CGFloat vw = [d[@"vw"] doubleValue];
+    CGFloat vh = [d[@"vh"] doubleValue];
 
-    UIView *box = [[UIView alloc] initWithFrame:CGRectMake(x, y, w, h)];
+    UIEdgeInsets ins = hudWV.scrollView.adjustedContentInset;
+    UIEdgeInsets safe = hudWV.safeAreaInsets;
+    CGFloat ox = ins.left;
+    if (ox < 1.0) {
+        if (vw > 0 && (hudWV.bounds.size.width - vw) > 2.0) {
+            ox = (safe.left > 0) ? safe.left : (hudWV.bounds.size.width - vw) * 0.5;
+        } else if (vw <= 0) {
+            ox = safe.left;
+        }
+    }
+    CGFloat oy = ins.top;
+    if (oy < 1.0 && vh > 0 && (hudWV.bounds.size.height - vh) > 2.0) {
+        oy = safe.top;
+    }
+
+    UIView *box = [[UIView alloc] initWithFrame:CGRectMake(rawX + ox, rawY + oy, w, h)];
     box.backgroundColor = [UIColor colorWithRed:0.04 green:0.05 blue:0.09 alpha:1.0];
-    box.layer.cornerRadius = 14;
+    box.layer.cornerRadius = 12;
+    box.layer.maskedCorners = kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
     box.clipsToBounds = YES;
 
-    CGFloat barH = 26.0;
-    CGFloat urlH = isBrowser ? 28.0 : 0.0;
-    UIColor *btnBg = [UIColor colorWithWhite:1.0 alpha:0.14];
-
-    [box addSubview:[self mkBtn:@"‹" frame:CGRectMake(4, 3, 24, 20) action:@selector(onBack) bg:btnBg]];
-    [box addSubview:[self mkBtn:@"›" frame:CGRectMake(31, 3, 24, 20) action:@selector(onFwd) bg:btnBg]];
-    [box addSubview:[self mkBtn:@"↻" frame:CGRectMake(58, 3, 24, 20) action:@selector(onReload) bg:btnBg]];
-    [box addSubview:[self mkBtn:@"Safari" frame:CGRectMake(86, 3, 44, 20) action:@selector(onSafariSheet) bg:[UIColor colorWithRed:0.15 green:0.45 blue:0.95 alpha:0.9]]];
-    [box addSubview:[self mkBtn:@"✕" frame:CGRectMake(w - 28, 3, 24, 20) action:@selector(onClose) bg:[UIColor colorWithRed:0.88 green:0.22 blue:0.22 alpha:0.95]]];
+    CGFloat barH = isBrowser ? 26.0 : 22.0;
 
     if (isBrowser) {
-        UITextField *tf = [[UITextField alloc] initWithFrame:CGRectMake(5, barH + 2, w - 10, 23)];
-        tf.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.12];
+        UITextField *tf = [[UITextField alloc] initWithFrame:CGRectMake(4, 2, w - 30, 22)];
+        tf.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.13];
         tf.textColor = UIColor.whiteColor;
-        tf.font = [UIFont systemFontOfSize:11];
-        tf.layer.cornerRadius = 7;
-        tf.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 6, 23)];
+        tf.font = [UIFont systemFontOfSize:10.5];
+        tf.layer.cornerRadius = 6;
+        tf.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 6, 22)];
         tf.leftViewMode = UITextFieldViewModeAlways;
         tf.clearButtonMode = UITextFieldViewModeWhileEditing;
         tf.returnKeyType = UIReturnKeyGo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
-        tf.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Tìm Google hoặc nhập web..." attributes:@{NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.45]}];
+        tf.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Tìm Google hoặc web..." attributes:@{NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.45]}];
         tf.text = urlStr;
         tf.delegate = self;
         [box addSubview:tf];
         self.urlField = tf;
+        [box addSubview:[self mkBtn:@"✕" frame:CGRectMake(w - 23, 2, 19, 22) action:@selector(onClose) bg:[UIColor colorWithRed:0.88 green:0.22 blue:0.22 alpha:0.95]]];
+    } else {
+        [box addSubview:[self mkBtn:@"Safari" frame:CGRectMake(4, 2, 42, 18) action:@selector(onSafariSheet) bg:[UIColor colorWithRed:0.15 green:0.45 blue:0.95 alpha:0.85]]];
+        [box addSubview:[self mkBtn:@"✕" frame:CGRectMake(w - 23, 2, 19, 18) action:@selector(onClose) bg:[UIColor colorWithRed:0.88 green:0.22 blue:0.22 alpha:0.95]]];
     }
 
     WKWebViewConfiguration *cfg = [WKWebViewConfiguration new];
@@ -136,17 +147,26 @@ static UIViewController *topViewController(void) {
     cfg.allowsInlineMediaPlayback = YES;
     cfg.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
 
+    CGFloat visH = MAX(h - barH, 100.0);
+    CGFloat logicalW = 360.0;
+    CGFloat scale = MIN(1.0, w / logicalW);
+    CGFloat logicalH = visH / scale;
+
     gCreatingBrowser = YES;
-    WKWebView *wv = [[WKWebView alloc] initWithFrame:CGRectMake(0, barH + urlH, w, h - barH - urlH) configuration:cfg];
+    WKWebView *wv = [[WKWebView alloc] initWithFrame:CGRectMake(0, 0, logicalW, logicalH) configuration:cfg];
     gCreatingBrowser = NO;
 
     wv.customUserAgent = @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Mobile/15E148 Safari/604.1";
     wv.backgroundColor = UIColor.blackColor;
     wv.opaque = YES;
     wv.scrollView.bounces = YES;
+    wv.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     wv.allowsBackForwardNavigationGestures = YES;
     wv.navigationDelegate = self;
     wv.UIDelegate = self;
+
+    wv.transform = CGAffineTransformMakeScale(scale, scale);
+    wv.center = CGPointMake(w * 0.5, barH + visH * 0.5);
 
     [box addSubview:wv];
     [hudWV addSubview:box];
