@@ -1,26 +1,10 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
-#import <SafariServices/SafariServices.h>
 #import <objc/runtime.h>
 
 static BOOL gCreatingBrowser = NO;
 static IMP gOrigInitWithFrameConfig = NULL;
-
-static UIViewController *topViewController(void) {
-    UIWindow *win = nil;
-    for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
-        if (s.activationState == UISceneActivationStateForegroundActive && [s isKindOfClass:[UIWindowScene class]]) {
-            for (UIWindow *w in ((UIWindowScene *)s).windows) {
-                if (w.isKeyWindow) { win = w; break; }
-            }
-        }
-        if (win) break;
-    }
-    UIViewController *vc = win.rootViewController;
-    while (vc.presentedViewController) vc = vc.presentedViewController;
-    return vc;
-}
 
 @interface PhoneBrowserManager : NSObject <WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, UITextFieldDelegate>
 @property (nonatomic, weak) WKWebView *hudWebView;
@@ -41,7 +25,9 @@ static UIViewController *topViewController(void) {
 
 - (void)closeInternal:(BOOL)notifyJS {
     if (self.browser) {
+        self.browser.hidden = YES;
         [self.browser stopLoading];
+        [self.browser.configuration.userContentController removeAllUserScripts];
         [self.browser loadHTMLString:@"" baseURL:nil];
         self.browser.navigationDelegate = nil;
         self.browser.UIDelegate = nil;
@@ -56,29 +42,6 @@ static UIViewController *topViewController(void) {
     if (notifyJS && self.hudWebView) {
         [self.hudWebView evaluateJavaScript:@"window.__rpBrowserClosed && window.__rpBrowserClosed();" completionHandler:nil];
     }
-}
-
-- (void)onClose { [self closeInternal:YES]; }
-
-- (void)onSafariSheet {
-    NSURL *u = self.browser.URL ?: [NSURL URLWithString:@"https://www.google.com"];
-    UIViewController *vc = topViewController();
-    if (vc && u) {
-        SFSafariViewController *sf = [[SFSafariViewController alloc] initWithURL:u];
-        [vc presentViewController:sf animated:YES completion:nil];
-    }
-}
-
-- (UIButton *)mkBtn:(NSString *)title frame:(CGRect)f action:(SEL)sel bg:(UIColor *)bg {
-    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-    b.frame = f;
-    [b setTitle:title forState:UIControlStateNormal];
-    [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-    b.titleLabel.font = [UIFont boldSystemFontOfSize:10];
-    b.backgroundColor = bg;
-    b.layer.cornerRadius = 5;
-    [b addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
-    return b;
 }
 
 - (void)openWithDict:(NSDictionary *)d fromWebView:(WKWebView *)hudWV {
@@ -112,16 +75,16 @@ static UIViewController *topViewController(void) {
     }
 
     UIView *box = [[UIView alloc] initWithFrame:CGRectMake(rawX + ox, rawY + oy, w, h)];
-    box.backgroundColor = [UIColor colorWithRed:0.04 green:0.05 blue:0.09 alpha:1.0];
-    box.layer.cornerRadius = 12;
+    box.backgroundColor = UIColor.blackColor;
+    box.layer.cornerRadius = 10;
     box.layer.maskedCorners = kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
     box.clipsToBounds = YES;
 
-    CGFloat barH = isBrowser ? 26.0 : 22.0;
+    CGFloat barH = isBrowser ? 26.0 : 0.0;
 
     if (isBrowser) {
-        UITextField *tf = [[UITextField alloc] initWithFrame:CGRectMake(4, 2, w - 30, 22)];
-        tf.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.13];
+        UITextField *tf = [[UITextField alloc] initWithFrame:CGRectMake(4, 2, w - 8, 22)];
+        tf.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.14];
         tf.textColor = UIColor.whiteColor;
         tf.font = [UIFont systemFontOfSize:10.5];
         tf.layer.cornerRadius = 6;
@@ -136,10 +99,6 @@ static UIViewController *topViewController(void) {
         tf.delegate = self;
         [box addSubview:tf];
         self.urlField = tf;
-        [box addSubview:[self mkBtn:@"✕" frame:CGRectMake(w - 23, 2, 19, 22) action:@selector(onClose) bg:[UIColor colorWithRed:0.88 green:0.22 blue:0.22 alpha:0.95]]];
-    } else {
-        [box addSubview:[self mkBtn:@"Safari" frame:CGRectMake(4, 2, 42, 18) action:@selector(onSafariSheet) bg:[UIColor colorWithRed:0.15 green:0.45 blue:0.95 alpha:0.85]]];
-        [box addSubview:[self mkBtn:@"✕" frame:CGRectMake(w - 23, 2, 19, 18) action:@selector(onClose) bg:[UIColor colorWithRed:0.88 green:0.22 blue:0.22 alpha:0.95]]];
     }
 
     WKWebViewConfiguration *cfg = [WKWebViewConfiguration new];
@@ -147,13 +106,33 @@ static UIViewController *topViewController(void) {
     cfg.allowsInlineMediaPlayback = YES;
     cfg.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
 
-    CGFloat visH = MAX(h - barH, 100.0);
-    CGFloat logicalW = 360.0;
-    CGFloat scale = MIN(1.0, w / logicalW);
-    CGFloat logicalH = visH / scale;
+    NSString *antiAppJS =
+        @"(function(){"
+         "if(!/tiktok\\.com$/i.test(location.hostname))return;"
+         "var st=document.createElement('style');"
+         "st.textContent='[class*=\"OpenApp\"],[class*=\"AppBanner\"],[class*=\"DownloadBanner\"],[data-e2e=\"open-app\"],a[href*=\"onelink\"],a[href*=\"apps.apple.com\"]{display:none!important}';"
+         "(document.head||document.documentElement).appendChild(st);"
+         "var re=/Mở TikTok|Mở ứng dụng|Tận hưởng trải nghiệm|Open TikTok|Open app|Get app|Enjoy the full|trong ứng dụng/i,tm=0;"
+         "function cl(){tm=0;var ns=document.querySelectorAll('div,section,aside');"
+         "for(var i=0;i<ns.length;i++){var el=ns[i];if(el.id==='app'||el.id==='__next'||el.children.length>12||el.querySelector('video'))continue;"
+         "var p=getComputedStyle(el).position;if(p!=='fixed'&&p!=='absolute')continue;"
+         "var tx=(el.innerText||'').trim();if(!tx||tx.length>260||!re.test(tx))continue;"
+         "var cb=el.querySelector('[aria-label*=\"Close\" i],[aria-label*=\"Đóng\" i],[data-e2e*=\"close\" i]');"
+         "if(cb){try{cb.click();}catch(e){}}"
+         "el.style.setProperty('display','none','important');"
+         "document.documentElement.style.overflow='';document.body.style.overflow='';}}"
+         "new MutationObserver(function(){if(!tm)tm=setTimeout(cl,250);}).observe(document.documentElement,{childList:true,subtree:true});"
+         "document.addEventListener('click',function(e){var a=e.target&&e.target.closest('a,button');if(!a)return;"
+         "var s=(a.getAttribute('href')||'')+' '+(a.innerText||'');"
+         "if(/onelink|apps\\.apple\\.com|tiktok:\\/\\/|Mở TikTok|Mở ứng dụng|Open TikTok|Open app/i.test(s)){e.preventDefault();e.stopPropagation();setTimeout(cl,50);}},true);"
+         "setTimeout(cl,400);})();";
 
+    WKUserScript *us = [[WKUserScript alloc] initWithSource:antiAppJS injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES];
+    [cfg.userContentController addUserScript:us];
+
+    CGFloat visH = MAX(h - barH, 100.0);
     gCreatingBrowser = YES;
-    WKWebView *wv = [[WKWebView alloc] initWithFrame:CGRectMake(0, 0, logicalW, logicalH) configuration:cfg];
+    WKWebView *wv = [[WKWebView alloc] initWithFrame:CGRectMake(0, barH, w, visH) configuration:cfg];
     gCreatingBrowser = NO;
 
     wv.customUserAgent = @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Mobile/15E148 Safari/604.1";
@@ -164,9 +143,9 @@ static UIViewController *topViewController(void) {
     wv.allowsBackForwardNavigationGestures = YES;
     wv.navigationDelegate = self;
     wv.UIDelegate = self;
-
-    wv.transform = CGAffineTransformMakeScale(scale, scale);
-    wv.center = CGPointMake(w * 0.5, barH + visH * 0.5);
+    if (@available(iOS 14.0, *)) {
+        wv.pageZoom = MIN(1.0, w / 340.0);
+    }
 
     [box addSubview:wv];
     [hudWV addSubview:box];
@@ -203,15 +182,19 @@ static UIViewController *topViewController(void) {
         decisionHandler(WKNavigationActionPolicyCancel);
         return;
     }
-    if ([url.host.lowercaseString containsString:@"apps.apple.com"]) {
+    NSString *host = url.host.lowercaseString ?: @"";
+    if ([host containsString:@"apps.apple.com"] || [host containsString:@"itunes.apple.com"] || [host containsString:@"onelink.me"] || [host containsString:@"app.link"] || [host containsString:@"play.google.com"] || [host containsString:@"link.tiktok.com"]) {
         decisionHandler(WKNavigationActionPolicyCancel);
         return;
     }
-    decisionHandler(WKNavigationActionPolicyAllow);
+    decisionHandler((WKNavigationActionPolicy)(WKNavigationActionPolicyAllow + 2));
 }
 
 - (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration forNavigationAction:(WKNavigationAction *)navigationAction windowFeatures:(WKWindowFeatures *)windowFeatures {
-    if (!navigationAction.targetFrame.isMainFrame && navigationAction.request.URL) {
+    NSURL *url = navigationAction.request.URL;
+    NSString *scheme = url.scheme.lowercaseString;
+    NSString *host = url.host.lowercaseString ?: @"";
+    if (!navigationAction.targetFrame.isMainFrame && ([scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"]) && ![host containsString:@"onelink"] && ![host containsString:@"apps.apple.com"]) {
         [webView loadRequest:navigationAction.request];
     }
     return nil;
