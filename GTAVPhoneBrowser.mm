@@ -51,6 +51,7 @@ static IMP gOrigInitWithFrameConfig = NULL;
     NSString *urlStr = d[@"url"] ?: @"https://www.google.com";
     NSString *app = d[@"app"] ?: @"safari";
     BOOL isBrowser = [app isEqualToString:@"safari"] || [app isEqualToString:@"chrome"];
+    BOOL isTikTok = [app isEqualToString:@"tt"];
 
     CGFloat rawX = [d[@"x"] doubleValue];
     CGFloat rawY = [d[@"y"] doubleValue];
@@ -106,6 +107,27 @@ static IMP gOrigInitWithFrameConfig = NULL;
     cfg.allowsInlineMediaPlayback = YES;
     cfg.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
 
+    CGFloat targetW = 360.0;
+    CGFloat scale = MIN(1.0, w / targetW);
+    NSString *vpContent = [NSString stringWithFormat:@"width=%.0f, initial-scale=%.4f, minimum-scale=%.4f, maximum-scale=%.4f, user-scalable=no, viewport-fit=cover", targetW, scale, scale, scale];
+    NSString *vpJS = [NSString stringWithFormat:
+        @"(function(){"
+         "var c='%@',tm=0;"
+         "function fix(){tm=0;var h=document.head||document.documentElement;if(!h)return;"
+         "var ms=h.querySelectorAll('meta[name=\"viewport\"]');"
+         "if(ms.length===1&&ms[0].getAttribute('content')===c)return;"
+         "for(var i=1;i<ms.length;i++)ms[i].remove();"
+         "var m=ms[0]||document.createElement('meta');"
+         "m.setAttribute('name','viewport');m.setAttribute('content',c);"
+         "if(!m.parentNode)h.appendChild(m);}"
+         "fix();"
+         "document.addEventListener('DOMContentLoaded',fix,true);"
+         "window.addEventListener('load',fix,true);"
+         "var mo=new MutationObserver(function(){if(!tm)tm=setTimeout(fix,120);});"
+         "function hk(){if(document.head){fix();mo.observe(document.head,{childList:true});}else setTimeout(hk,40);}"
+         "hk();})();", vpContent];
+    [cfg.userContentController addUserScript:[[WKUserScript alloc] initWithSource:vpJS injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
+
     NSString *antiAppJS =
         @"(function(){"
          "if(!/tiktok\\.com$/i.test(location.hostname))return;"
@@ -114,21 +136,29 @@ static IMP gOrigInitWithFrameConfig = NULL;
          "(document.head||document.documentElement).appendChild(st);"
          "var re=/Mở TikTok|Mở ứng dụng|Tận hưởng trải nghiệm|Open TikTok|Open app|Get app|Enjoy the full|trong ứng dụng/i,tm=0;"
          "function cl(){tm=0;var ns=document.querySelectorAll('div,section,aside');"
-         "for(var i=0;i<ns.length;i++){var el=ns[i];if(el.id==='app'||el.id==='__next'||el.children.length>12||el.querySelector('video'))continue;"
+         "for(var i=0;i<ns.length;i++){var el=ns[i];if(el.id==='app'||el.id==='__next'||el.querySelector('video'))continue;"
          "var p=getComputedStyle(el).position;if(p!=='fixed'&&p!=='absolute')continue;"
-         "var tx=(el.innerText||'').trim();if(!tx||tx.length>260||!re.test(tx))continue;"
-         "var cb=el.querySelector('[aria-label*=\"Close\" i],[aria-label*=\"Đóng\" i],[data-e2e*=\"close\" i]');"
-         "if(cb){try{cb.click();}catch(e){}}"
-         "el.style.setProperty('display','none','important');"
-         "document.documentElement.style.overflow='';document.body.style.overflow='';}}"
-         "new MutationObserver(function(){if(!tm)tm=setTimeout(cl,250);}).observe(document.documentElement,{childList:true,subtree:true});"
+         "var tx=(el.innerText||'').trim();if(!tx||tx.length>300||!re.test(tx))continue;"
+         "var root=el;"
+         "while(root.parentElement&&root.parentElement!==document.body&&root.parentElement.id!=='app'&&root.parentElement.id!=='__next'&&!root.parentElement.querySelector('video')){"
+         "var pr=root.parentElement,ps=getComputedStyle(pr).position;"
+         "if(ps==='fixed'||ps==='absolute'||pr.getAttribute('role')==='dialog'||pr.getAttribute('aria-modal')==='true'||pr.children.length<=3)root=pr;else break;}"
+         "var bs=root.querySelectorAll('button,[role=\"button\"],[aria-label*=\"Close\" i],[aria-label*=\"Đóng\" i],[data-e2e*=\"close\" i]');"
+         "for(var j=0;j<bs.length;j++){var bt=bs[j],s=((bt.innerText||'')+' '+(bt.getAttribute('aria-label')||'')).trim();"
+         "if(/mở tiktok|open tiktok|tải|download|get app/i.test(s))continue;"
+         "if(/close|đóng|not now|không phải|để sau|tiếp tục|continue|×|✕|^x$/i.test(s)||(!s&&bt.querySelector('svg'))){try{bt.click();}catch(e){}}}"
+         "root.style.setProperty('display','none','important');"
+         "root.style.setProperty('pointer-events','none','important');"
+         "[document.documentElement,document.body,document.getElementById('app'),document.getElementById('__next')].forEach(function(n){"
+         "if(!n)return;if(getComputedStyle(n).overflow==='hidden')n.style.overflow='';"
+         "if(getComputedStyle(n).overflowY==='hidden')n.style.overflowY='';"
+         "if(getComputedStyle(n).pointerEvents==='none')n.style.pointerEvents='';});}}"
+         "new MutationObserver(function(){if(!tm)tm=setTimeout(cl,350);}).observe(document.body||document.documentElement,{childList:true,subtree:true});"
          "document.addEventListener('click',function(e){var a=e.target&&e.target.closest('a,button');if(!a)return;"
          "var s=(a.getAttribute('href')||'')+' '+(a.innerText||'');"
          "if(/onelink|apps\\.apple\\.com|tiktok:\\/\\/|Mở TikTok|Mở ứng dụng|Open TikTok|Open app/i.test(s)){e.preventDefault();e.stopPropagation();setTimeout(cl,50);}},true);"
-         "setTimeout(cl,400);})();";
-
-    WKUserScript *us = [[WKUserScript alloc] initWithSource:antiAppJS injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES];
-    [cfg.userContentController addUserScript:us];
+         "setTimeout(cl,450);})();";
+    [cfg.userContentController addUserScript:[[WKUserScript alloc] initWithSource:antiAppJS injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES]];
 
     CGFloat visH = MAX(h - barH, 100.0);
     gCreatingBrowser = YES;
@@ -138,14 +168,11 @@ static IMP gOrigInitWithFrameConfig = NULL;
     wv.customUserAgent = @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Mobile/15E148 Safari/604.1";
     wv.backgroundColor = UIColor.blackColor;
     wv.opaque = YES;
-    wv.scrollView.bounces = YES;
+    wv.scrollView.bounces = !isTikTok;
     wv.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     wv.allowsBackForwardNavigationGestures = YES;
     wv.navigationDelegate = self;
     wv.UIDelegate = self;
-    if (@available(iOS 14.0, *)) {
-        wv.pageZoom = MIN(1.0, w / 340.0);
-    }
 
     [box addSubview:wv];
     [hudWV addSubview:box];
@@ -204,6 +231,10 @@ static IMP gOrigInitWithFrameConfig = NULL;
     if (self.urlField && webView.URL.absoluteString) {
         self.urlField.text = webView.URL.absoluteString;
     }
+}
+
+- (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+    [webView evaluateJavaScript:@"window.dispatchEvent(new Event('resize'));" completionHandler:nil];
 }
 
 - (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
