@@ -1,20 +1,15 @@
-name: Build GTAVMicFix
+name: Build GTAVPhoneBrowser
 on:
   push:
   workflow_dispatch:
-
 jobs:
   build:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Compile arm64 dylib
-        run: |
-          xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=14.0 -dynamiclib -fobjc-arc -O2 -Wno-deprecated-declarations -framework Foundation -framework AVFoundation -install_name @rpath/GTAVMicFix.dylib GTAVMicFix.m -o GTAVMicFix.dylib
-          codesign -f -s - GTAVMicFix.dylib
-          file GTAVMicFix.dylib
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
+      - name: Compile
+        run: xcrun --sdk iphoneos clang++ -arch arm64 -miphoneos-version-min=14.0 -dynamiclib -fobjc-arc -O2 -install_name @executable_path/Frameworks/GTAVPhoneBrowser.dylib -framework Foundation -framework UIKit -framework WebKit -framework SafariServices GTAVPhoneBrowser.mm -o GTAVPhoneBrowser.dylib && codesign -f -s - GTAVPhoneBrowser.dylib
+      - uses: actions/upload-artifact@v4
         with:
-          name: GTAVMicFix-dylib
-          path: GTAVMicFix.dylib
+          name: GTAVPhoneBrowser-dylib
+          path: GTAVPhoneBrowser.dylib
