@@ -8,7 +8,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Compile
-        run: xcrun --sdk iphoneos clang++ -arch arm64 -miphoneos-version-min=14.0 -dynamiclib -fobjc-arc -O2 -install_name @executable_path/Frameworks/GTAVPhoneBrowser.dylib -framework Foundation -framework UIKit -framework WebKit -framework SafariServices GTAVPhoneBrowser.mm -o GTAVPhoneBrowser.dylib && codesign -f -s - GTAVPhoneBrowser.dylib
+        run: xcrun --sdk iphoneos clang++ -arch arm64 -miphoneos-version-min=14.0 -dynamiclib -fobjc-arc -O2 -install_name @executable_path/Frameworks/GTAVPhoneBrowser.dylib -framework Foundation -framework UIKit -framework WebKit -framework SafariServices -framework CoreGraphics -framework QuartzCore GTAVPhoneBrowser.mm -o GTAVPhoneBrowser.dylib && codesign -f -s - GTAVPhoneBrowser.dylib
       - uses: actions/upload-artifact@v4
         with:
           name: GTAVPhoneBrowser-dylib
